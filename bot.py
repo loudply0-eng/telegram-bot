@@ -1,10 +1,13 @@
+import os
+
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
 
-TOKEN = "PUT_YOUR_TOKEN_HERE"
+TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN")
 
 waiting_users = []
 active_chats = {}
+
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
@@ -30,36 +33,53 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await context.bot.send_message(u1, "🎉 تم العثور على شخص!")
         await context.bot.send_message(u2, "🎉 تم العثور على شخص!")
 
+
 async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
+    message = update.effective_message
 
-    if user_id not in active_chats:
+    if user_id not in active_chats or message is None or message.text is None:
         return
 
     partner = active_chats[user_id]
-    await context.bot.send_message(partner, f"👤: {update.message.text}")
+    await context.bot.send_message(partner, f"👤: {message.text}")
+
 
 async def skip(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
+    message = update.effective_message
+
+    if user_id in waiting_users:
+        waiting_users.remove(user_id)
+        if message is not None:
+            await message.reply_text("تم إلغاء الانتظار.")
+        return
 
     if user_id in active_chats:
-        partner = active_chats[user_id]
-
-        del active_chats[user_id]
-        del active_chats[partner]
+        partner = active_chats.pop(user_id)
+        active_chats.pop(partner, None)
 
         await context.bot.send_message(partner, "⚠️ الطرف الآخر خرج")
-        await update.message.reply_text("تم إنهاء المحادثة")
+        if message is not None:
+            await message.reply_text("تم إنهاء المحادثة")
+        return
+
+    if message is not None:
+        await message.reply_text("لا توجد محادثة أو عملية انتظار حالياً.")
+
 
 def main():
-    app = ApplicationBuilder().token(TOKEN).build()
+    if not TOKEN:
+        raise RuntimeError("Set the TELEGRAM_BOT_TOKEN environment variable before starting the bot.")
 
+    app = ApplicationBuilder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("skip", skip))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, chat))
 
     print("Bot running...")
     app.run_polling()
+
 
 if __name__ == "__main__":
     main()
