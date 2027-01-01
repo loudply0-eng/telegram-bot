@@ -53,6 +53,21 @@ class BotHandlerTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
 
+    async def test_concurrent_start_requests_do_not_duplicate_queue_entry(self):
+        update = make_update(101)
+        context = make_context()
+
+        await asyncio.gather(
+            bot.start(update, context),
+            bot.start(update, context),
+        )
+
+        self.assertEqual(bot.waiting_users, [101])
+        self.assertIn(
+            update.message.reply_text.await_args.args[0],
+            {"⏳ جاري البحث عن شخص...", "أنت منتظر شريك ⏳"},
+        )
+
     async def test_start_does_not_duplicate_a_waiting_user(self):
         update = make_update(101)
         context = make_context()
