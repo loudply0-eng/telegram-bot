@@ -80,6 +80,18 @@ class BotHandlerTests(unittest.IsolatedAsyncioTestCase):
         update.message.reply_text.assert_awaited_with("أنت منتظر شريك ⏳")
         context.bot.send_message.assert_not_awaited()
 
+    async def test_start_does_not_requeue_user_with_active_session(self):
+        bot.active_chats.update({101: 202, 202: 101})
+        update = make_update(101)
+        context = make_context()
+
+        await bot.start(update, context)
+
+        self.assertEqual(bot.waiting_users, [])
+        self.assertEqual(bot.active_chats, {101: 202, 202: 101})
+        update.message.reply_text.assert_awaited_once_with("أنت داخل محادثة 👥")
+        context.bot.send_message.assert_not_awaited()
+
     async def test_chat_forwards_text_to_active_partner(self):
         bot.active_chats.update({101: 202, 202: 101})
         update = make_update(101, "test message")
